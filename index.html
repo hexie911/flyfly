@@ -1,0 +1,1045 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fly Brain Arcade — Drosophila Connectome Flight Simulator</title>
+<style>
+  :root{
+    --bg-0:#0a0f10;
+    --bg-1:#0f1618;
+    --bg-2:#141e20;
+    --panel-border:#223034;
+    --phosphor:#5CF2C4;
+    --phosphor-dim:#2a6f5e;
+    --excite:#5CF2C4;
+    --inhibit:#FF6B5E;
+    --amber:#F2B65C;
+    --ink-0:#DCEaE6;
+    --ink-1:#8aa6a1;
+    --ink-2:#5a726e;
+    --danger:#FF6B5E;
+    --mono: 'IBM Plex Mono','SFMono-Regular',Consolas,monospace;
+    --sans: 'Inter','Helvetica Neue',Arial,sans-serif;
+    color-scheme: dark;
+  }
+  *{box-sizing:border-box;}
+  html,body{
+    margin:0; padding:0; width:100%; height:100%;
+    background:
+      radial-gradient(ellipse at 20% -10%, #132020 0%, transparent 55%),
+      radial-gradient(ellipse at 90% 110%, #0f1a1a 0%, transparent 50%),
+      var(--bg-0);
+    color:var(--ink-0);
+    font-family:var(--sans);
+    -webkit-font-smoothing:antialiased;
+  }
+  ::selection{ background:var(--phosphor-dim); }
+  a{color:var(--phosphor);}
+
+  .app{
+    max-width:1320px;
+    margin:0 auto;
+    padding:22px 20px 60px;
+  }
+
+  header.top{
+    display:flex; align-items:baseline; justify-content:space-between;
+    flex-wrap:wrap; gap:10px 24px;
+    border-bottom:1px solid var(--panel-border);
+    padding-bottom:16px; margin-bottom:18px;
+  }
+  header.top h1{
+    font-family:var(--mono);
+    font-weight:600;
+    font-size:22px;
+    letter-spacing:0.3px;
+    margin:0;
+    color:var(--ink-0);
+  }
+  header.top h1 em{
+    font-style:normal;
+    color:var(--phosphor);
+  }
+  header.top p{
+    margin:0; font-size:13px; color:var(--ink-2); max-width:560px; line-height:1.5;
+  }
+
+  .main-grid{
+    display:grid;
+    grid-template-columns: 500px 1fr;
+    gap:18px;
+    align-items:start;
+  }
+  @media (max-width: 980px){
+    .main-grid{ grid-template-columns: 1fr; }
+  }
+
+  .panel{
+    background:linear-gradient(180deg, var(--bg-2), var(--bg-1));
+    border:1px solid var(--panel-border);
+    border-radius:4px;
+    padding:14px 16px 16px;
+  }
+  .panel h2{
+    font-family:var(--mono);
+    font-size:11px;
+    text-transform:none;
+    letter-spacing:0.5px;
+    color:var(--ink-1);
+    margin:0 0 10px;
+    display:flex; align-items:center; gap:8px;
+  }
+  .panel h2 .dot{
+    width:6px;height:6px;border-radius:50%;background:var(--phosphor);
+    box-shadow:0 0 6px var(--phosphor);
+  }
+
+  /* ---------- Game panel ---------- */
+  #gameCanvas{
+    width:100%; height:auto; display:block;
+    background:#060a0a;
+    border:1px solid var(--panel-border);
+    border-radius:3px;
+    cursor:crosshair;
+  }
+  .stats-row{
+    display:grid;
+    grid-template-columns:repeat(4, 1fr);
+    gap:10px;
+    margin-top:12px;
+  }
+  .stat{
+    background:var(--bg-0);
+    border:1px solid var(--panel-border);
+    border-radius:3px;
+    padding:8px 10px;
+  }
+  .stat .label{ font-size:10px; color:var(--ink-2); font-family:var(--mono); }
+  .stat .value{ font-size:18px; font-family:var(--mono); color:var(--phosphor); margin-top:2px;}
+  .hearts{ display:flex; gap:4px; margin-top:3px; }
+  .heart{ width:12px; height:12px; border-radius:2px; background:var(--panel-border); }
+  .heart.on{ background:var(--inhibit); box-shadow:0 0 5px var(--inhibit); }
+
+  .game-footer{
+    display:flex; align-items:center; justify-content:space-between;
+    margin-top:12px; gap:10px; flex-wrap:wrap;
+  }
+  .hint{ font-size:11.5px; color:var(--ink-2); line-height:1.5; max-width:300px;}
+  button{
+    font-family:var(--mono);
+    font-size:11.5px;
+    background:var(--bg-0);
+    color:var(--ink-0);
+    border:1px solid var(--panel-border);
+    border-radius:3px;
+    padding:8px 12px;
+    cursor:pointer;
+    transition:border-color .15s, color .15s;
+  }
+  button:hover{ border-color:var(--phosphor-dim); color:var(--phosphor); }
+  button.active{ border-color:var(--phosphor); color:var(--phosphor); background:#0d1a18; }
+  button.danger-btn:hover{ border-color:var(--inhibit); color:var(--inhibit); }
+  button.danger-btn.active{ border-color:var(--inhibit); color:var(--inhibit); background:#1a0d0d; }
+
+  /* ---------- Brain panel ---------- */
+  .brain-panel{ display:flex; flex-direction:column; gap:14px; }
+  #circuitCanvas, #rasterCanvas{
+    width:100%; height:auto; display:block;
+    background:#060a0a;
+    border:1px solid var(--panel-border);
+    border-radius:3px;
+  }
+  .legend{
+    display:flex; gap:16px; margin-top:8px; flex-wrap:wrap;
+  }
+  .legend span{
+    font-size:10.5px; color:var(--ink-2); font-family:var(--mono);
+    display:flex; align-items:center; gap:5px;
+  }
+  .legend .sw{ width:14px; height:2px; display:inline-block; }
+
+  /* ---------- Controls panel (spans full width below) ---------- */
+  .controls-panel{
+    grid-column: 1 / -1;
+    margin-top:18px;
+  }
+  .controls-grid{
+    display:grid;
+    grid-template-columns: 1fr 1fr 1.3fr;
+    gap:22px;
+  }
+  @media (max-width:860px){
+    .controls-grid{ grid-template-columns:1fr; }
+  }
+  .ctrl-group h3{
+    font-family:var(--mono); font-size:10.5px; color:var(--ink-1);
+    margin:0 0 10px; font-weight:500;
+  }
+  .slider-row{ margin-bottom:14px; }
+  .slider-row .top-line{
+    display:flex; justify-content:space-between; font-size:11.5px;
+    color:var(--ink-0); margin-bottom:5px; font-family:var(--mono);
+  }
+  .slider-row .top-line .val{ color:var(--phosphor); }
+  input[type=range]{
+    -webkit-appearance:none; width:100%; height:3px;
+    background:var(--panel-border); border-radius:2px; outline:none;
+  }
+  input[type=range]::-webkit-slider-thumb{
+    -webkit-appearance:none; width:13px; height:13px; border-radius:50%;
+    background:var(--phosphor); cursor:pointer; box-shadow:0 0 6px var(--phosphor-dim);
+  }
+  input[type=range]::-moz-range-thumb{
+    width:13px; height:13px; border-radius:50%; border:none;
+    background:var(--phosphor); cursor:pointer;
+  }
+  .toggle-grid{
+    display:flex; flex-direction:column; gap:8px;
+  }
+  .toggle-btn{
+    width:100%; text-align:left; display:flex; justify-content:space-between; align-items:center;
+    padding:9px 12px;
+  }
+  .toggle-btn .tag{ color:var(--ink-2); font-size:10px; }
+  .readout{
+    font-family:var(--mono); font-size:11px; color:var(--ink-2); line-height:1.7;
+  }
+  .readout b{ color:var(--ink-0); font-weight:500; }
+  footer.note{
+    margin-top:22px; font-size:11px; color:var(--ink-2); text-align:center;
+  }
+</style>
+</head>
+<body>
+<div class="app">
+
+  <header class="top">
+    <h1>fly<em>brain</em>.arcade</h1>
+    <p>A Leaky-Integrate-and-Fire spiking network, wired like a fruit fly's visual-escape circuit, steers this fly through falling obstacles. Watch the sensory spikes become a steering decision in real time.</p>
+  </header>
+
+  <div class="main-grid">
+
+    <section class="panel game-panel">
+      <h2><span class="dot"></span>ARENA</h2>
+      <canvas id="gameCanvas" width="500" height="640"></canvas>
+      <div class="stats-row">
+        <div class="stat"><div class="label">SURVIVAL</div><div class="value" id="statTime">0.0s</div></div>
+        <div class="stat"><div class="label">DODGED</div><div class="value" id="statDodged">0</div></div>
+        <div class="stat"><div class="label">SPIKES FIRED</div><div class="value" id="statSpikes">0</div></div>
+        <div class="stat"><div class="label">HEALTH</div><div class="hearts" id="statHealth"></div></div>
+      </div>
+      <div class="game-footer">
+        <div class="hint">Toggle <b style="color:var(--ink-0)">Stimulus Mode</b>, then click the arena to flash a looming threat at the cursor and test the escape reflex directly.</div>
+        <div style="display:flex; gap:8px;">
+          <button id="btnStimMode">Stimulus Mode: OFF</button>
+          <button id="btnReset">Reset</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="brain-panel">
+      <div class="panel">
+        <h2><span class="dot"></span>CIRCUIT — sensory → interneurons → descending motor</h2>
+        <canvas id="circuitCanvas" width="760" height="300"></canvas>
+        <div class="legend">
+          <span><i class="sw" style="background:var(--excite)"></i>excitatory synapse</span>
+          <span><i class="sw" style="background:var(--inhibit)"></i>inhibitory synapse</span>
+          <span><i class="sw" style="background:var(--amber)"></i>escape pathway</span>
+        </div>
+      </div>
+      <div class="panel">
+        <h2><span class="dot"></span>RASTER — population spikes, last 4s</h2>
+        <canvas id="rasterCanvas" width="760" height="260"></canvas>
+      </div>
+    </section>
+
+    <section class="panel controls-panel">
+      <h2><span class="dot"></span>NEUROSCIENCE CONSOLE</h2>
+      <div class="controls-grid">
+
+        <div class="ctrl-group">
+          <h3>CIRCUIT PARAMETERS</h3>
+          <div class="slider-row">
+            <div class="top-line"><span>Sensory gain</span><span class="val" id="valGain">1.00×</span></div>
+            <input type="range" id="sldGain" min="0.1" max="3" step="0.05" value="1">
+          </div>
+          <div class="slider-row">
+            <div class="top-line"><span>Synaptic leak / decay</span><span class="val" id="valLeak">1.00×</span></div>
+            <input type="range" id="sldLeak" min="0.2" max="3" step="0.05" value="1">
+          </div>
+          <div class="slider-row">
+            <div class="top-line"><span>Inhibition strength</span><span class="val" id="valInhib">1.00×</span></div>
+            <input type="range" id="sldInhib" min="0" max="3" step="0.05" value="1">
+          </div>
+        </div>
+
+        <div class="ctrl-group">
+          <h3>LESION / SILENCING</h3>
+          <div class="toggle-grid">
+            <button class="toggle-btn" id="lesLeftLPLC2">Silence Left LPLC2 <span class="tag">looming, L</span></button>
+            <button class="toggle-btn" id="lesRightLPLC2">Silence Right LPLC2 <span class="tag">looming, R</span></button>
+            <button class="toggle-btn danger-btn" id="lesGF">Silence Giant Fiber <span class="tag">DNp01</span></button>
+            <button class="toggle-btn" id="lesFlip">Flip L/R Motor Wiring <span class="tag">DNa01↔DNa02</span></button>
+          </div>
+        </div>
+
+        <div class="ctrl-group">
+          <h3>LIVE READOUT</h3>
+          <div class="readout" id="liveReadout">
+            DNa01 (L steer): <b>0.0</b> Hz<br>
+            DNa02 (R steer): <b>0.0</b> Hz<br>
+            DNp01 (escape):  <b>0.0</b> Hz<br>
+            Steering bias:   <b>0.00</b><br>
+            Last dash:       <b>—</b>
+          </div>
+        </div>
+
+      </div>
+    </section>
+
+  </div>
+
+  <footer class="note">Single-file, zero-dependency simulation — a simplified, illustrative model of the Drosophila looming-escape circuit (LC4/LPLC2 → inhibitory interneurons → DNa01/DNa02/DNp01), not a validated connectome reconstruction.</footer>
+</div>
+
+<script>
+(function(){
+"use strict";
+
+// ======================================================================
+// UTILITIES
+// ======================================================================
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+const rand=(a,b)=>a+Math.random()*(b-a);
+const lerp=(a,b,t)=>a+(b-a)*t;
+
+// ======================================================================
+// CONFIG (tunable via sliders / lesions)
+// ======================================================================
+const cfg = {
+  sensoryGain: 1.0,
+  leakScale: 1.0,
+  inhibScale: 1.0,
+  silenceLeftLPLC2:false,
+  silenceRightLPLC2:false,
+  silenceGF:false,
+  flipMotor:false,
+  stimulusMode:false,
+};
+
+// ======================================================================
+// SPIKING NEURAL NETWORK ENGINE
+// ======================================================================
+// Sensory populations are Poisson spike generators whose rate (Hz) is
+// driven every frame by the visual scene. Interneuron and motor
+// populations are Leaky-Integrate-and-Fire (LIF) units driven by
+// weighted synaptic current from upstream spikes.
+
+const POP_SIZE = 3;          // neurons per named population, for raster texture
+const SUBSTEPS = 6;          // SNN ticks per animation frame (sub-frame resolution)
+
+let totalSpikes = 0;
+
+class Neuron{
+  constructor(name, kind){
+    this.name = name;
+    this.kind = kind; // 'sensory' | 'lif'
+    this.V = 0;
+    this.threshold = 1.0;
+    this.refractoryMs = 2.0;
+    this.refractoryTimer = 0;
+    this.inputCurrent = 0;
+    this.spiked = false;
+  }
+}
+
+class Population{
+  constructor(name, kind, group, size=POP_SIZE){
+    this.name = name;        // biological label e.g. "LPLC2_L"
+    this.kind = kind;        // 'sensory' | 'lif'
+    this.group = group;      // 'sensory' | 'interneuron' | 'motor'
+    this.neurons = [];
+    for(let i=0;i<size;i++) this.neurons.push(new Neuron(name,kind));
+    this.rateHz = 0;         // current drive rate (sensory) or measured output rate
+    this.recentActivity = 0; // smoothed 0..1 for glow
+    this.spikeCountThisFrame = 0;
+    this.outputRateEMA = 0;  // smoothed Hz estimate from spikes (for lif pops)
+    this.silenced = false;
+  }
+}
+
+// --- declare populations -------------------------------------------------
+const P = {};
+function mk(name,kind,group,size){ P[name]=new Population(name,kind,group,size); return P[name]; }
+
+// Sensory layer
+mk('LC4_L','sensory','sensory');   mk('LC4_R','sensory','sensory');
+mk('LPLC2_L','sensory','sensory'); mk('LPLC2_R','sensory','sensory');
+mk('T4_L','sensory','sensory');    mk('T4_R','sensory','sensory');
+mk('T5_L','sensory','sensory');    mk('T5_R','sensory','sensory');
+
+// Interneuron / central layer
+mk('IN_L','lif','interneuron');    mk('IN_R','lif','interneuron');   // contralateral inhibitory
+mk('CI','lif','interneuron',4);                                     // central integration hub (bilateral looming -> escape)
+
+// Descending motor layer
+mk('DNa01','lif','motor');   // steers LEFT
+mk('DNa02','lif','motor');   // steers RIGHT
+mk('DNp01','lif','motor',4); // Giant-Fiber equivalent: escape / dash burst
+
+const ALL_POPS = Object.values(P);
+
+// --- synaptic weight table (base, before gain/inhibition scaling) -------
+const W = {
+  sensory_to_direct_motor: 0.95,   // LPLC2/T4/T5 (same side) -> DNa (same side)  [turn AWAY]
+  sensory_to_IN: 0.85,             // LPLC2/T4/T5 (same side) -> IN (same side)
+  IN_to_contra_motor: -1.35,       // IN (one side) -> DNa (opposite side), inhibitory
+  sensory_to_CI: 0.55,             // LPLC2 (either side) -> CI
+  CI_to_DNp01: 1.15,               // CI -> DNp01
+  sensory_to_DNp01_direct: 0.35,   // LPLC2 (either side) -> DNp01 direct pathway
+};
+
+// LIF membrane parameters
+const LIF_BASE_LEAK = 0.09; // per ms baseline leak conductance
+
+function resetSNN(){
+  for(const pop of ALL_POPS){
+    for(const n of pop.neurons){ n.V=0; n.refractoryTimer=0; n.inputCurrent=0; n.spiked=false; }
+    pop.rateHz=0; pop.recentActivity=0; pop.spikeCountThisFrame=0; pop.outputRateEMA=0;
+  }
+  totalSpikes = 0;
+}
+
+// Run one LIF integration step for a 'lif' population, given accumulated
+// synaptic current already deposited into each neuron's inputCurrent.
+function stepLIF(pop, dtMs, leakScale){
+  pop.spikeCountThisFrame = 0;
+  for(const n of pop.neurons){
+    n.spiked = false;
+    if(pop.silenced){ n.V = 0; n.inputCurrent = 0; continue; }
+    if(n.refractoryTimer > 0){
+      n.refractoryTimer -= dtMs;
+      n.inputCurrent = 0;
+      continue;
+    }
+    const leak = LIF_BASE_LEAK * leakScale;
+    n.V += (-leak*n.V + n.inputCurrent) * dtMs;
+    if(n.V < 0) n.V = 0;
+    if(n.V >= n.threshold){
+      n.spiked = true;
+      n.V = 0;
+      n.refractoryTimer = n.refractoryMs;
+      pop.spikeCountThisFrame++;
+      totalSpikes++;
+      raster.push(pop.name, simTimeMs);
+    }
+    n.inputCurrent = 0;
+  }
+}
+
+// Poisson sensory generation for one sensory population at a given rate (Hz).
+function stepSensory(pop, dtMs){
+  pop.spikeCountThisFrame = 0;
+  if(pop.silenced){ return; }
+  const p = clamp(pop.rateHz * dtMs/1000, 0, 0.95);
+  for(const n of pop.neurons){
+    n.spiked = Math.random() < p;
+    if(n.spiked){
+      pop.spikeCountThisFrame++;
+      totalSpikes++;
+      raster.push(pop.name, simTimeMs);
+    }
+  }
+}
+
+// deposit current from a source population's spikes this (sub)step into a target population
+function project(src, dst, weight){
+  if(src.spikeCountThisFrame<=0) return;
+  const drive = (src.spikeCountThisFrame / src.neurons.length) * weight;
+  for(const n of dst.neurons){
+    n.inputCurrent += drive * rand(0.85,1.15);
+  }
+}
+
+let simTimeMs = 0;
+
+function snnSubstep(dtMs){
+  // apply lesions
+  P.LPLC2_L.silenced = cfg.silenceLeftLPLC2;
+  P.LPLC2_R.silenced = cfg.silenceRightLPLC2;
+  P.DNp01.silenced = cfg.silenceGF;
+
+  // 1) sensory populations spike according to their current rateHz
+  for(const name of ['LC4_L','LC4_R','LPLC2_L','LPLC2_R','T4_L','T4_R','T5_L','T5_R']){
+    stepSensory(P[name], dtMs);
+  }
+
+  // 2) sensory -> interneurons (same side) + direct sensory -> motor (same side)
+  const inhib = W.IN_to_contra_motor * cfg.inhibScale;
+
+  for(const side of ['L','R']){
+    const dna = side==='L' ? P.DNa01 : P.DNa02;
+    const inp = side==='L' ? P.IN_L  : P.IN_R;
+    for(const sname of [`LPLC2_${side}`, `T4_${side}`, `T5_${side}`]){
+      project(P[sname], dna, W.sensory_to_direct_motor);
+      project(P[sname], inp, W.sensory_to_IN);
+    }
+  }
+
+  // 3) contralateral inhibitory interneurons -> opposite motor pool
+  project(P.IN_L, P.DNa02, inhib);   // strong LEFT looming inhibits RIGHT-turn circuit
+  project(P.IN_R, P.DNa01, inhib);   // strong RIGHT looming inhibits LEFT-turn circuit
+
+  // 4) bilateral central integration -> Giant Fiber escape pathway
+  project(P.LPLC2_L, P.CI, W.sensory_to_CI);
+  project(P.LPLC2_R, P.CI, W.sensory_to_CI);
+  project(P.LPLC2_L, P.DNp01, W.sensory_to_DNp01_direct);
+  project(P.LPLC2_R, P.DNp01, W.sensory_to_DNp01_direct);
+
+  // 5) integrate interneurons & CI (LIF)
+  stepLIF(P.IN_L, dtMs, cfg.leakScale);
+  stepLIF(P.IN_R, dtMs, cfg.leakScale);
+  stepLIF(P.CI,   dtMs, cfg.leakScale);
+  project(P.CI, P.DNp01, W.CI_to_DNp01);
+
+  // 6) integrate motor (LIF) -- after CI deposited its current this substep
+  stepLIF(P.DNa01, dtMs, cfg.leakScale);
+  stepLIF(P.DNa02, dtMs, cfg.leakScale);
+  stepLIF(P.DNp01, dtMs, cfg.leakScale);
+
+  // 7) smoothed activity (for glow) & output-rate EMA (for raster / readout)
+  const decay = Math.exp(-dtMs/180);
+  for(const pop of ALL_POPS){
+    const burst = pop.spikeCountThisFrame / pop.neurons.length;
+    pop.recentActivity = clamp(pop.recentActivity*decay + burst*1.3, 0, 1);
+    const instHz = burst * (1000/dtMs);
+    pop.outputRateEMA = lerp(pop.outputRateEMA, instHz, 0.12);
+  }
+
+  simTimeMs += dtMs;
+}
+
+// ======================================================================
+// RASTER BUFFER
+// ======================================================================
+const RASTER_GROUPS = ['LC4_L','LC4_R','LPLC2_L','LPLC2_R','T4_L','T4_R','T5_L','T5_R','IN_L','IN_R','CI','DNa01','DNa02','DNp01'];
+const RASTER_WINDOW_MS = 4000;
+const raster = {
+  events: [], // {name, t}
+  push(name,t){ this.events.push({name,t}); },
+  trim(nowMs){
+    const cutoff = nowMs - RASTER_WINDOW_MS;
+    while(this.events.length && this.events[0].t < cutoff) this.events.shift();
+  }
+};
+
+// ======================================================================
+// VISUAL SCENE -> SENSORY DRIVE
+// ======================================================================
+const ARENA_W = 500, ARENA_H = 640;
+const FLY_Y = 560;
+const CONE_HALF_DEG = 72; // each eye's effective field half-angle
+
+function computeSensoryDrive(fly, obstacles, stimuli){
+  let loomL=0, loomR=0, dirL=0, dirR=0;
+
+  function addSource(dx, dy, closingSpeed, strength){
+    const dist = Math.hypot(dx,dy);
+    if(dist < 1) return;
+    const angleDeg = Math.atan2(dx,dy) * 180/Math.PI; // dy>0 = ahead
+    if(Math.abs(angleDeg) > CONE_HALF_DEG) return;
+    const ttc = dist / Math.max(closingSpeed, 1);
+    const loom = clamp((180 / Math.max(ttc,3)) * strength, 0, 220);
+    // directional/motion component scales with lateral offset ratio
+    const dirComp = clamp(loom * 0.55, 0, 150);
+    if(angleDeg < 0){ loomL += loom; dirL += dirComp; }
+    else            { loomR += loom; dirR += dirComp; }
+  }
+
+  for(const o of obstacles){
+    const dx = o.x - fly.x;
+    const dy = fly.y - o.y; // positive: obstacle is ahead/above
+    if(dy < -20) continue;
+    addSource(dx, dy, o.speed, 1.0);
+  }
+  for(const s of stimuli){
+    const age = simTimeMs - s.t0;
+    if(age > s.durationMs) continue;
+    const decay = 1 - age/s.durationMs;
+    const dx = s.x - fly.x;
+    const dy = fly.y - s.y;
+    addSource(dx, dy, 900, 2.2*decay); // strong synthetic closing speed = sharp reflex test
+  }
+
+  const gain = cfg.sensoryGain;
+  P.LC4_L.rateHz   = clamp(loomL*0.55*gain, 0, 200);
+  P.LC4_R.rateHz   = clamp(loomR*0.55*gain, 0, 200);
+  P.LPLC2_L.rateHz = clamp(loomL*0.85*gain, 0, 260);
+  P.LPLC2_R.rateHz = clamp(loomR*0.85*gain, 0, 260);
+  P.T4_L.rateHz    = clamp(dirL*gain, 0, 200);
+  P.T4_R.rateHz    = clamp(dirR*gain, 0, 200);
+  P.T5_L.rateHz    = clamp(dirL*0.75*gain, 0, 200);
+  P.T5_R.rateHz    = clamp(dirR*0.75*gain, 0, 200);
+
+  return {loomL,loomR};
+}
+
+// ======================================================================
+// GAME STATE
+// ======================================================================
+const fly = {
+  x: ARENA_W/2, y: FLY_Y, r:11,
+  vx:0,
+  health:3,
+  invulnUntil:0,
+  dashFlashUntil:0,
+  dashCooldownUntil:0,
+  lastDashLabel:'—',
+};
+
+let obstacles = [];
+let stimuli = [];
+let spawnTimer = 0;
+let dodged = 0;
+let gameOver = false;
+let startTime = performance.now();
+let survivalMs = 0;
+
+const DNA_BURST_WINDOW_MS = 220;
+let steerBiasEMA = 0;
+
+// Giant Fiber burst detection
+let gfSpikeTimes = [];
+const GF_BURST_COUNT = 3;
+const GF_BURST_WINDOW = 90;
+
+function resetGame(){
+  obstacles = [];
+  stimuli = [];
+  spawnTimer = 0;
+  dodged = 0;
+  gameOver = false;
+  startTime = performance.now();
+  survivalMs = 0;
+  fly.x = ARENA_W/2; fly.vx=0; fly.health=3; fly.invulnUntil=0; fly.dashFlashUntil=0; fly.dashCooldownUntil=0; fly.lastDashLabel='—';
+  steerBiasEMA = 0; gfSpikeTimes=[];
+  resetSNN();
+  raster.events.length = 0;
+}
+
+function spawnObstacle(){
+  const r = rand(14,30);
+  const x = rand(r+10, ARENA_W-r-10);
+  const speed = rand(70,120) + Math.min(survivalMs/1000,60)*1.1; // px/s, scales w/ difficulty
+  obstacles.push({x, y:-r-5, r, speed});
+}
+
+function updateGame(dtMs){
+  if(gameOver) return;
+  survivalMs = performance.now()-startTime;
+
+  // difficulty-scaled spawn interval
+  const interval = clamp(1100 - survivalMs*0.03, 380, 1100);
+  spawnTimer -= dtMs;
+  if(spawnTimer<=0){ spawnObstacle(); spawnTimer = interval*rand(0.75,1.25); }
+
+  // sensory drive from current scene
+  computeSensoryDrive(fly, obstacles, stimuli);
+
+  // run SNN substeps
+  const subDt = dtMs/SUBSTEPS;
+  for(let i=0;i<SUBSTEPS;i++) snnSubstep(subDt);
+
+  // --- steering read-out: rolling smoothed firing-rate difference -------
+  let rateL = P.DNa01.outputRateEMA;
+  let rateR = P.DNa02.outputRateEMA;
+  if(cfg.flipMotor){ const t=rateL; rateL=rateR; rateR=t; }
+  const diff = (rateL - rateR) / 40; // normalize
+  steerBiasEMA = lerp(steerBiasEMA, diff, 0.18);
+  const maxLateralSpeed = 300; // px/s
+  fly.vx = clamp(steerBiasEMA, -1, 1) * maxLateralSpeed;
+  fly.x += fly.vx * dtMs/1000;
+  fly.x = clamp(fly.x, fly.r+6, ARENA_W-fly.r-6);
+
+  // --- Giant Fiber burst -> dash ------------------------------------
+  if(P.DNp01.spikeCountThisFrame>0){
+    const now = simTimeMs;
+    for(let k=0;k<P.DNp01.spikeCountThisFrame;k++) gfSpikeTimes.push(now);
+  }
+  gfSpikeTimes = gfSpikeTimes.filter(t=>simTimeMs-t < GF_BURST_WINDOW);
+  if(gfSpikeTimes.length>=GF_BURST_COUNT && performance.now() > fly.dashCooldownUntil && !cfg.silenceGF){
+    // dash away from the nearer net threat
+    const {loomL,loomR} = computeSensoryDrive(fly, obstacles, stimuli);
+    const dir = loomL>loomR ? 1 : -1; // escape away from stronger side
+    fly.x = clamp(fly.x + dir*46, fly.r+6, ARENA_W-fly.r-6);
+    fly.invulnUntil = performance.now()+300;
+    fly.dashFlashUntil = performance.now()+220;
+    fly.dashCooldownUntil = performance.now()+500;
+    fly.lastDashLabel = survivalMs.toFixed(0)+'ms';
+    gfSpikeTimes.length = 0;
+  }
+
+  // --- obstacles: move, collide, dodge --------------------------------
+  for(let i=obstacles.length-1;i>=0;i--){
+    const o = obstacles[i];
+    o.y += o.speed*dtMs/1000;
+    const bandHit = Math.abs(o.y-fly.y) < (o.r+fly.r);
+    if(bandHit){
+      const dx = o.x-fly.x;
+      if(Math.abs(dx) < (o.r+fly.r-4)){
+        if(performance.now() > fly.invulnUntil){
+          fly.health--;
+          fly.invulnUntil = performance.now()+700;
+          obstacles.splice(i,1);
+          if(fly.health<=0){ gameOver=true; }
+          continue;
+        }
+      }
+    }
+    if(o.y - o.r > ARENA_H){
+      dodged++;
+      obstacles.splice(i,1);
+    }
+  }
+
+  // age out stimuli
+  stimuli = stimuli.filter(s => simTimeMs - s.t0 < s.durationMs+50);
+
+  raster.trim(simTimeMs);
+}
+
+// ======================================================================
+// RENDERING — game arena
+// ======================================================================
+const gameCanvas = document.getElementById('gameCanvas');
+const gctx = gameCanvas.getContext('2d');
+
+function drawCone(cx,cy, angleCenterDeg, halfDeg, len, color, alpha){
+  gctx.save();
+  gctx.globalAlpha = alpha;
+  gctx.beginPath();
+  gctx.moveTo(cx,cy);
+  const a0 = (angleCenterDeg-halfDeg)*Math.PI/180;
+  const a1 = (angleCenterDeg+halfDeg)*Math.PI/180;
+  gctx.arc(cx,cy, len, -Math.PI/2+a0, -Math.PI/2+a1);
+  gctx.closePath();
+  gctx.fillStyle = color;
+  gctx.fill();
+  gctx.restore();
+}
+
+function drawGame(){
+  gctx.clearRect(0,0,ARENA_W,ARENA_H);
+
+  // subtle floor grid for forward-motion feel
+  gctx.strokeStyle = 'rgba(92,242,196,0.045)';
+  gctx.lineWidth=1;
+  const gridOffset = (simTimeMs/14) % 40;
+  for(let y=-40; y<ARENA_H; y+=40){
+    gctx.beginPath();
+    gctx.moveTo(0, y+gridOffset);
+    gctx.lineTo(ARENA_W, y+gridOffset);
+    gctx.stroke();
+  }
+
+  // sensory cones (what the fly "sees")
+  drawCone(fly.x, fly.y, -CONE_HALF_DEG/2 - 6, CONE_HALF_DEG, 420, '#5CF2C4', 0.05 + P.LPLC2_L.recentActivity*0.14);
+  drawCone(fly.x, fly.y,  CONE_HALF_DEG/2 + 6, CONE_HALF_DEG, 420, '#5CF2C4', 0.05 + P.LPLC2_R.recentActivity*0.14);
+  gctx.strokeStyle='rgba(92,242,196,0.18)';
+  gctx.beginPath(); gctx.moveTo(fly.x,fly.y); gctx.lineTo(fly.x,fly.y-420); gctx.stroke();
+
+  // stimuli pulses
+  for(const s of stimuli){
+    const age = simTimeMs - s.t0;
+    const t = age/s.durationMs;
+    if(t>1) continue;
+    gctx.beginPath();
+    gctx.arc(s.x,s.y, 8+t*46, 0, Math.PI*2);
+    gctx.strokeStyle = `rgba(242,182,92,${(1-t)*0.9})`;
+    gctx.lineWidth=2.5;
+    gctx.stroke();
+  }
+
+  // obstacles
+  for(const o of obstacles){
+    const g = gctx.createRadialGradient(o.x,o.y,0,o.x,o.y,o.r*1.6);
+    g.addColorStop(0,'rgba(255,107,94,0.85)');
+    g.addColorStop(1,'rgba(255,107,94,0.05)');
+    gctx.fillStyle = g;
+    gctx.beginPath(); gctx.arc(o.x,o.y,o.r*1.6,0,Math.PI*2); gctx.fill();
+    gctx.fillStyle = '#2a1210';
+    gctx.beginPath(); gctx.arc(o.x,o.y,o.r,0,Math.PI*2); gctx.fill();
+    gctx.strokeStyle='#FF6B5E'; gctx.lineWidth=1.5; gctx.stroke();
+  }
+
+  // fly
+  const invuln = performance.now() < fly.invulnUntil;
+  const dashing = performance.now() < fly.dashFlashUntil;
+  gctx.save();
+  if(invuln) gctx.globalAlpha = 0.55 + 0.4*Math.sin(performance.now()/40);
+  gctx.beginPath();
+  gctx.arc(fly.x, fly.y, dashing? fly.r*1.4 : fly.r, 0, Math.PI*2);
+  gctx.fillStyle = dashing ? '#F2B65C' : '#5CF2C4';
+  gctx.shadowColor = dashing? '#F2B65C' : '#5CF2C4';
+  gctx.shadowBlur = dashing? 24 : 10;
+  gctx.fill();
+  gctx.restore();
+  gctx.shadowBlur=0;
+
+  // small wing hint oriented by steering
+  gctx.save();
+  gctx.translate(fly.x,fly.y);
+  gctx.rotate(clamp(fly.vx/300,-1,1)*0.5);
+  gctx.fillStyle='rgba(92,242,196,0.5)';
+  gctx.beginPath(); gctx.ellipse(-fly.r*0.9,0, fly.r*0.9, fly.r*0.35, 0,0,Math.PI*2); gctx.fill();
+  gctx.beginPath(); gctx.ellipse(fly.r*0.9,0, fly.r*0.9, fly.r*0.35, 0,0,Math.PI*2); gctx.fill();
+  gctx.restore();
+
+  if(gameOver){
+    gctx.fillStyle='rgba(6,10,10,0.78)';
+    gctx.fillRect(0,0,ARENA_W,ARENA_H);
+    gctx.fillStyle='#FF6B5E';
+    gctx.font='600 20px IBM Plex Mono, monospace';
+    gctx.textAlign='center';
+    gctx.fillText('CIRCUIT OVERWHELMED', ARENA_W/2, ARENA_H/2-10);
+    gctx.fillStyle='#8aa6a1';
+    gctx.font='13px IBM Plex Mono, monospace';
+    gctx.fillText('press Reset to re-spawn the fly', ARENA_W/2, ARENA_H/2+16);
+    gctx.textAlign='left';
+  }
+}
+
+// click -> stimulus
+gameCanvas.addEventListener('click', (e)=>{
+  if(!cfg.stimulusMode) return;
+  const rect = gameCanvas.getBoundingClientRect();
+  const scaleX = ARENA_W/rect.width, scaleY = ARENA_H/rect.height;
+  const x = (e.clientX-rect.left)*scaleX;
+  const y = (e.clientY-rect.top)*scaleY;
+  stimuli.push({x,y,t0:simTimeMs, durationMs:500});
+});
+
+// ======================================================================
+// RENDERING — circuit diagram
+// ======================================================================
+const circuitCanvas = document.getElementById('circuitCanvas');
+const cctx = circuitCanvas.getContext('2d');
+const CW = circuitCanvas.width, CH = circuitCanvas.height;
+
+// node layout: columns = sensory(L) | interneuron/CI | motor | sensory(R) mirrored
+const nodeLayout = {
+  LC4_L:   [70, 36],  LPLC2_L:[70, 92],  T4_L:[70,148], T5_L:[70,204],
+  LC4_R:   [CW-70, 36], LPLC2_R:[CW-70, 92], T4_R:[CW-70,148], T5_R:[CW-70,204],
+  IN_L:    [CW*0.37, 70],
+  IN_R:    [CW*0.63, 70],
+  CI:      [CW*0.5, 150],
+  DNa01:   [CW*0.37, 240],
+  DNa02:   [CW*0.63, 240],
+  DNp01:   [CW*0.5,   240],
+};
+const nodeLabel = {
+  LC4_L:'LC4 L', LC4_R:'LC4 R', LPLC2_L:'LPLC2 L', LPLC2_R:'LPLC2 R',
+  T4_L:'T4 L', T4_R:'T4 R', T5_L:'T5 L', T5_R:'T5 R',
+  IN_L:'IN L (inhib.)', IN_R:'IN R (inhib.)', CI:'central hub',
+  DNa01:'DNa01 (steer L)', DNa02:'DNa02 (steer R)', DNp01:'DNp01 (Giant Fiber)',
+};
+
+const circuitEdges = [
+  // [from,to,type]  type: 'exc' | 'inh' | 'esc'
+  ['LPLC2_L','DNa01','exc'], ['T4_L','DNa01','exc'], ['T5_L','DNa01','exc'],
+  ['LPLC2_R','DNa02','exc'], ['T4_R','DNa02','exc'], ['T5_R','DNa02','exc'],
+  ['LPLC2_L','IN_L','exc'], ['T4_L','IN_L','exc'], ['T5_L','IN_L','exc'],
+  ['LPLC2_R','IN_R','exc'], ['T4_R','IN_R','exc'], ['T5_R','IN_R','exc'],
+  ['IN_L','DNa02','inh'], ['IN_R','DNa01','inh'],
+  ['LPLC2_L','CI','esc'], ['LPLC2_R','CI','esc'],
+  ['CI','DNp01','esc'], ['LPLC2_L','DNp01','esc'], ['LPLC2_R','DNp01','esc'],
+];
+
+function drawCircuit(){
+  cctx.clearRect(0,0,CW,CH);
+
+  // edges
+  for(const [fromN,toN,type] of circuitEdges){
+    const a = nodeLayout[fromN], b = nodeLayout[toN];
+    const act = P[fromN].recentActivity;
+    let color = type==='inh' ? '255,107,94' : (type==='esc' ? '242,182,92' : '92,242,196');
+    const alpha = 0.06 + act*0.85;
+    cctx.strokeStyle = `rgba(${color},${alpha})`;
+    cctx.lineWidth = 1 + act*2.2;
+    cctx.beginPath();
+    cctx.moveTo(a[0],a[1]);
+    cctx.lineTo(b[0],b[1]);
+    cctx.stroke();
+  }
+
+  // nodes
+  cctx.font='10px IBM Plex Mono, monospace';
+  cctx.textAlign='center';
+  for(const name in nodeLayout){
+    const [x,y] = nodeLayout[name];
+    const pop = P[name];
+    const act = pop.silenced ? 0 : pop.recentActivity;
+    const baseColor = pop.group==='motor' ? '92,242,196' : (pop.group==='interneuron' ? '242,182,92' : '92,242,196');
+    const r = 9 + act*7;
+    const grad = cctx.createRadialGradient(x,y,0,x,y,r*2.2);
+    grad.addColorStop(0, `rgba(${baseColor},${0.25+act*0.65})`);
+    grad.addColorStop(1, `rgba(${baseColor},0)`);
+    cctx.fillStyle = grad;
+    cctx.beginPath(); cctx.arc(x,y,r*2.2,0,Math.PI*2); cctx.fill();
+
+    cctx.beginPath();
+    cctx.arc(x,y,6,0,Math.PI*2);
+    cctx.fillStyle = pop.silenced ? '#3a4a46' : `rgba(${baseColor},${0.55+act*0.45})`;
+    cctx.fill();
+    if(pop.silenced){
+      cctx.strokeStyle='#FF6B5E'; cctx.lineWidth=1.3;
+      cctx.beginPath(); cctx.moveTo(x-6,y-6); cctx.lineTo(x+6,y+6); cctx.stroke();
+    }
+
+    cctx.fillStyle = '#8aa6a1';
+    cctx.fillText(nodeLabel[name], x, y + (y<120?-14:20));
+  }
+
+  // column headers
+  cctx.fillStyle='#5a726e';
+  cctx.font='9px IBM Plex Mono, monospace';
+  cctx.textAlign='left';
+  cctx.fillText('SENSORY', 10, 16);
+  cctx.textAlign='center';
+  cctx.fillText('INTERNEURONS', CW*0.5, 16);
+  cctx.textAlign='right';
+  cctx.fillText('SENSORY', CW-10, 16);
+  cctx.fillText('DESCENDING MOTOR', CW-10, CH-10);
+}
+
+// ======================================================================
+// RENDERING — raster
+// ======================================================================
+const rasterCanvas = document.getElementById('rasterCanvas');
+const rctx = rasterCanvas.getContext('2d');
+const RW = rasterCanvas.width, RH = rasterCanvas.height;
+const rowH = RH/RASTER_GROUPS.length;
+
+function colorForGroup(name){
+  if(name==='IN_L'||name==='IN_R') return '242,182,92';
+  if(name==='DNp01') return '255,107,94';
+  if(name==='DNa01'||name==='DNa02'||name==='CI') return '92,242,196';
+  return '92,200,220';
+}
+
+function drawRaster(){
+  rctx.clearRect(0,0,RW,RH);
+  rctx.font='9px IBM Plex Mono, monospace';
+  rctx.fillStyle='#5a726e';
+  for(let i=0;i<RASTER_GROUPS.length;i++){
+    const y = i*rowH;
+    rctx.strokeStyle='rgba(255,255,255,0.03)';
+    rctx.beginPath(); rctx.moveTo(0,y); rctx.lineTo(RW,y); rctx.stroke();
+    rctx.fillText(RASTER_GROUPS[i], 4, y+rowH*0.7);
+  }
+  const nowMs = simTimeMs;
+  for(const ev of raster.events){
+    const idx = RASTER_GROUPS.indexOf(ev.name);
+    if(idx<0) continue;
+    const x = RW - ((nowMs-ev.t)/RASTER_WINDOW_MS)*RW;
+    const y = idx*rowH + rowH*0.5;
+    rctx.fillStyle = `rgba(${colorForGroup(ev.name)},0.9)`;
+    rctx.fillRect(x-1, y-3, 2, 6);
+  }
+  // sweep line
+  rctx.strokeStyle='rgba(92,242,196,0.5)';
+  rctx.beginPath(); rctx.moveTo(RW-1,0); rctx.lineTo(RW-1,RH); rctx.stroke();
+}
+
+// ======================================================================
+// UI WIRING
+// ======================================================================
+function bindSlider(id,valId,onChange,fmt){
+  const el = document.getElementById(id);
+  const val = document.getElementById(valId);
+  const update = ()=>{ const v=parseFloat(el.value); val.textContent=fmt(v); onChange(v); };
+  el.addEventListener('input', update);
+  update();
+}
+bindSlider('sldGain','valGain', v=>cfg.sensoryGain=v, v=>v.toFixed(2)+'×');
+bindSlider('sldLeak','valLeak', v=>cfg.leakScale=v, v=>v.toFixed(2)+'×');
+bindSlider('sldInhib','valInhib', v=>cfg.inhibScale=v, v=>v.toFixed(2)+'×');
+
+function bindToggle(id, key){
+  const btn = document.getElementById(id);
+  btn.addEventListener('click', ()=>{
+    cfg[key] = !cfg[key];
+    btn.classList.toggle('active', cfg[key]);
+    if(key==='silenceGF') btn.classList.toggle('danger-btn', true);
+  });
+}
+bindToggle('lesLeftLPLC2','silenceLeftLPLC2');
+bindToggle('lesRightLPLC2','silenceRightLPLC2');
+bindToggle('lesGF','silenceGF');
+bindToggle('lesFlip','flipMotor');
+
+document.getElementById('btnStimMode').addEventListener('click', (e)=>{
+  cfg.stimulusMode = !cfg.stimulusMode;
+  e.target.textContent = 'Stimulus Mode: '+(cfg.stimulusMode?'ON':'OFF');
+  e.target.classList.toggle('active', cfg.stimulusMode);
+});
+document.getElementById('btnReset').addEventListener('click', resetGame);
+
+// ======================================================================
+// STATS / READOUT
+// ======================================================================
+const elTime = document.getElementById('statTime');
+const elDodged = document.getElementById('statDodged');
+const elSpikes = document.getElementById('statSpikes');
+const elHealth = document.getElementById('statHealth');
+const elReadout = document.getElementById('liveReadout');
+
+function drawHearts(){
+  elHealth.innerHTML='';
+  for(let i=0;i<3;i++){
+    const d = document.createElement('div');
+    d.className = 'heart'+(i<fly.health?' on':'');
+    elHealth.appendChild(d);
+  }
+}
+
+function updateStats(){
+  elTime.textContent = (survivalMs/1000).toFixed(1)+'s';
+  elDodged.textContent = dodged;
+  elSpikes.textContent = totalSpikes;
+  drawHearts();
+  elReadout.innerHTML =
+    `DNa01 (L steer): <b>${P.DNa01.outputRateEMA.toFixed(1)}</b> Hz<br>`+
+    `DNa02 (R steer): <b>${P.DNa02.outputRateEMA.toFixed(1)}</b> Hz<br>`+
+    `DNp01 (escape):  <b>${P.DNp01.outputRateEMA.toFixed(1)}</b> Hz<br>`+
+    `Steering bias:   <b>${steerBiasEMA.toFixed(2)}</b><br>`+
+    `Last dash:       <b>${fly.lastDashLabel}</b>`;
+}
+
+// ======================================================================
+// MAIN LOOP
+// ======================================================================
+let lastT = performance.now();
+function frame(now){
+  let dt = now - lastT;
+  lastT = now;
+  dt = clamp(dt, 0, 50); // avoid spiral-of-death on tab switch
+
+  updateGame(dt);
+  drawGame();
+  drawCircuit();
+  drawRaster();
+  updateStats();
+
+  requestAnimationFrame(frame);
+}
+
+resetGame();
+requestAnimationFrame(frame);
+
+})();
+</script>
+</body>
+</html>
